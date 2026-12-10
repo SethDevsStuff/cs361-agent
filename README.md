@@ -36,10 +36,12 @@ Start LM Studio, load a tool-capable model, and enable the Local Server (default
 coding-agent --mode accept-edits
 ```
 
-Inside the REPL, you can switch modes or inspect state at any time:
+Inside the REPL, you can switch modes or models at any time (the active model and mode are shown in the bottom-right corner of the terminal):
 - `/mode auto` — switch to auto mode
 - `/mode accept-edits` — switch to accept-edits mode
 - `/mode ask` — switch to ask mode
+- `/model` — list available models on the LM Studio server and pick one interactively
+- `/model <number|model-id>` — switch directly to a model by list number or ID
 - `/clear` — reset conversation history
 - `/help` — show available commands
 - `/exit` — quit

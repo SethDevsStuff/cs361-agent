@@ -55,19 +55,38 @@ class CodingAgent:
     def mode(self) -> AgentMode:
         return self.config.mode
 
+    @property
+    def model(self) -> str | None:
+        return self.config.model
+
     def set_mode(self, mode: AgentMode) -> None:
         """Update the approval mode for both config and tool runner."""
         self.config.mode = mode
         self.runner.mode = mode
+
+    def set_model(self, model_id: str) -> None:
+        """Update the active model ID."""
+        cleaned = model_id.strip()
+        if not cleaned:
+            raise ValueError("Model ID cannot be empty.")
+        self.config.model = cleaned
+
+    def list_models(self) -> list[str]:
+        """Return available model IDs from the LM Studio server."""
+        return self.client.list_models()
+
+    def ensure_model(self) -> str:
+        """Ensure a model is selected, auto-detecting from LM Studio if needed."""
+        if not self.config.model:
+            self.config.model = self.client.resolve_default_model()
+        return self.config.model
 
     def reset(self) -> None:
         """Clear conversation history while keeping the system prompt."""
         self.messages = [self.messages[0]]
 
     def _get_model(self) -> str:
-        if not self.config.model:
-            self.config.model = self.client.resolve_default_model()
-        return self.config.model
+        return self.ensure_model()
 
     def run_turn(self, user_input: str) -> str:
         """Send a user message and run tool calls until the model produces a final reply."""

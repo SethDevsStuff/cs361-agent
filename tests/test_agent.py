@@ -9,18 +9,27 @@ from pathlib import Path
 from typing import Any
 
 from coding_agent.agent import CodingAgent
+from coding_agent.cli import _format_status_text, _handle_model_command
 from coding_agent.config import AgentConfig, AgentMode
 
 
 class FakeLMStudioClient:
     """Stub LMStudioClient returning scripted responses."""
 
-    def __init__(self, responses: list[dict[str, Any]]) -> None:
+    def __init__(
+        self,
+        responses: list[dict[str, Any]],
+        models: list[str] | None = None,
+    ) -> None:
         self.responses = list(responses)
+        self.models = models if models is not None else ["fake-local-model"]
         self.requests: list[dict[str, Any]] = []
 
+    def list_models(self) -> list[str]:
+        return list(self.models)
+
     def resolve_default_model(self) -> str:
-        return "fake-local-model"
+        return self.models[0] if self.models else "local-model"
 
     def chat_completions(
         self,
@@ -96,6 +105,23 @@ class CodingAgentTests(unittest.TestCase):
         agent.set_mode(AgentMode.AUTO)
         self.assertEqual(agent.mode, AgentMode.AUTO)
         self.assertEqual(agent.runner.mode, AgentMode.AUTO)
+
+    def test_model_listing_and_switching(self) -> None:
+        fake_client = FakeLMStudioClient([], models=["qwen2.5-coder", "llama-3.2"])
+        config = AgentConfig(workspace_root=self.workspace, mode=AgentMode.ACCEPT_EDITS)
+        agent = CodingAgent(config=config, client=fake_client)  # type: ignore[arg-type]
+
+        self.assertEqual(agent.ensure_model(), "qwen2.5-coder")
+        self.assertIn("model: qwen2.5-coder | mode: accept-edits", _format_status_text(agent))
+
+        cached: list[str] = []
+        _handle_model_command(agent, "2", cached, use_ansi=False)
+        self.assertEqual(agent.model, "llama-3.2")
+        self.assertEqual(cached, ["qwen2.5-coder", "llama-3.2"])
+        self.assertIn("model: llama-3.2", _format_status_text(agent))
+
+        _handle_model_command(agent, "custom-model", cached, use_ansi=False)
+        self.assertEqual(agent.model, "custom-model")
 
 
 if __name__ == "__main__":
