@@ -1,0 +1,122 @@
+"""Core coding agent conversation and tool-execution loop."""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Callable
+
+from coding_agent.config import AgentConfig, AgentMode
+from coding_agent.lm_studio import LMStudioClient
+from coding_agent.tools import TOOL_DEFINITIONS, ConfirmCallback, ToolRunner, default_confirm
+
+SYSTEM_PROMPT = """You are a concise, careful local coding agent.
+You work strictly inside the workspace directory: {workspace_root}
+You must never attempt to read, write, or execute commands outside this directory or its subdirectories.
+
+Available tools:
+- read_file, list_files, search_files: inspect the codebase
+- write_file, edit_file, delete_file: modify files
+- run_command: run tests, linters, or shell commands inside the workspace
+
+Always inspect relevant files before editing, make minimal clean changes, and verify with tests or commands when appropriate.
+"""
+
+
+class CodingAgent:
+    """Multi-turn coding agent backed by LM Studio and workspace-sandboxed tools."""
+
+    def __init__(
+        self,
+        config: AgentConfig | None = None,
+        client: LMStudioClient | None = None,
+        confirm_fn: ConfirmCallback = default_confirm,
+        on_tool_call: Callable[[str, dict[str, Any], str], None] | None = None,
+    ) -> None:
+        self.config = config or AgentConfig()
+        self.client = client or LMStudioClient(
+            base_url=self.config.base_url,
+            timeout_seconds=self.config.timeout_seconds,
+        )
+        self.runner = ToolRunner(
+            workspace_root=self.config.workspace_root,
+            mode=self.config.mode,
+            command_timeout_seconds=self.config.command_timeout_seconds,
+            confirm_fn=confirm_fn,
+        )
+        self.on_tool_call = on_tool_call
+        self.messages: list[dict[str, Any]] = [
+            {
+                "role": "system",
+                "content": SYSTEM_PROMPT.format(workspace_root=self.config.workspace_root),
+            }
+        ]
+
+    @property
+    def mode(self) -> AgentMode:
+        return self.config.mode
+
+    def set_mode(self, mode: AgentMode) -> None:
+        """Update the approval mode for both config and tool runner."""
+        self.config.mode = mode
+        self.runner.mode = mode
+
+    def reset(self) -> None:
+        """Clear conversation history while keeping the system prompt."""
+        self.messages = [self.messages[0]]
+
+    def _get_model(self) -> str:
+        if not self.config.model:
+            self.config.model = self.client.resolve_default_model()
+        return self.config.model
+
+    def run_turn(self, user_input: str) -> str:
+        """Send a user message and run tool calls until the model produces a final reply."""
+        self.messages.append({"role": "user", "content": user_input})
+        model = self._get_model()
+
+        for _ in range(self.config.max_turns):
+            response = self.client.chat_completions(
+                model=model,
+                messages=self.messages,
+                tools=TOOL_DEFINITIONS,
+                temperature=self.config.temperature,
+            )
+            choices = response.get("choices") or []
+            if not choices:
+                raise RuntimeError(f"LM Studio returned no choices: {response}")
+
+            message = choices[0].get("message", {})
+            tool_calls = message.get("tool_calls") or []
+            assistant_msg: dict[str, Any] = {
+                "role": "assistant",
+                "content": message.get("content") or "",
+            }
+            if tool_calls:
+                assistant_msg["tool_calls"] = tool_calls
+            self.messages.append(assistant_msg)
+
+            if not tool_calls:
+                return assistant_msg["content"]
+
+            for call in tool_calls:
+                fn = call.get("function", {})
+                name = fn.get("name", "")
+                raw_args = fn.get("arguments", "{}")
+                try:
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                except json.JSONDecodeError as exc:
+                    result = f"Error: Could not parse tool arguments JSON: {exc}"
+                else:
+                    result = self.runner.execute(name, args)
+                    if self.on_tool_call:
+                        self.on_tool_call(name, args, result)
+
+                self.messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.get("id", name),
+                        "content": result,
+                    }
+                )
+
+        return f"Stopped after reaching max_turns ({self.config.max_turns})."
