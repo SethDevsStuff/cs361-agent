@@ -11,7 +11,7 @@ A simple Python coding agent that communicates with a local [LM Studio](https://
   - `run_command` executes with `cwd` locked to the workspace root and rejects commands containing parent traversal (`..`), home shortcuts (`~`), or paths outside the workspace.
 - **Approval modes**:
   - `auto`: Automatically approves all tool calls and commands within the workspace.
-  - `accept-edits`: Automatically approves file reads, writes, and edits, while prompting for confirmation before running shell commands or deleting files.
+  - `accept-edits`: Automatically approves file reads, while prompting for confirmation before writing, editing, or deleting files and running shell commands.
   - `ask`: Prompts before any file mutation, deletion, or shell command (reads are auto-approved).
 
 ## Installation

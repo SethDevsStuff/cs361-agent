@@ -41,7 +41,7 @@ class ToolRunnerTests(unittest.TestCase):
         del_res = runner.execute("delete_file", {"path": "pkg/mod.py"})
         self.assertIn("Deleted", del_res)
 
-    def test_accept_edits_mode_auto_approves_edits_but_prompts_commands(self) -> None:
+    def test_accept_edits_mode_prompts_for_edits_and_commands(self) -> None:
         prompts: list[str] = []
 
         def deny_confirm(name: str, _args: dict) -> bool:
@@ -50,25 +50,45 @@ class ToolRunnerTests(unittest.TestCase):
 
         runner = ToolRunner(self.workspace, mode=AgentMode.ACCEPT_EDITS, confirm_fn=deny_confirm)
 
-        # File write should succeed without prompting
+        # File write should prompt and be cancelled when confirm_fn returns False
         res = runner.execute("write_file", {"path": "a.txt", "content": "hello"})
-        self.assertIn("Wrote", res)
-        self.assertEqual(prompts, [])
+        self.assertIn("Cancelled", res)
+        self.assertEqual(prompts, ["write_file"])
+
+        # Seed file via auto-approval callback to test edit/read/delete
+        (self.workspace / "a.txt").write_text("hello", encoding="utf-8")
 
         # Read should succeed without prompting
         read_res = runner.execute("read_file", {"path": "a.txt"})
         self.assertIn("hello", read_res)
-        self.assertEqual(prompts, [])
+        self.assertEqual(prompts, ["write_file"])
+
+        # Edit should prompt and be cancelled when confirm_fn returns False
+        edit_res = runner.execute(
+            "edit_file", {"path": "a.txt", "old_text": "hello", "new_text": "world"}
+        )
+        self.assertIn("Cancelled", edit_res)
+        self.assertEqual(prompts, ["write_file", "edit_file"])
 
         # Command should prompt and be cancelled when confirm_fn returns False
         cmd_res = runner.execute("run_command", {"command": "echo hi"})
         self.assertIn("Cancelled", cmd_res)
-        self.assertEqual(prompts, ["run_command"])
+        self.assertEqual(prompts, ["write_file", "edit_file", "run_command"])
 
         # Delete should prompt and be cancelled when confirm_fn returns False
         del_res = runner.execute("delete_file", {"path": "a.txt"})
         self.assertIn("Cancelled", del_res)
-        self.assertEqual(prompts, ["run_command", "delete_file"])
+        self.assertEqual(prompts, ["write_file", "edit_file", "run_command", "delete_file"])
+
+        # When confirm_fn returns True, edit proceeds
+        approve_runner = ToolRunner(
+            self.workspace, mode=AgentMode.ACCEPT_EDITS, confirm_fn=lambda *_: True
+        )
+        ok_res = approve_runner.execute(
+            "edit_file", {"path": "a.txt", "old_text": "hello", "new_text": "world"}
+        )
+        self.assertIn("Updated", ok_res)
+        self.assertEqual((self.workspace / "a.txt").read_text(encoding="utf-8"), "world")
 
     def test_auto_mode_never_prompts_within_workspace(self) -> None:
         prompts: list[str] = []

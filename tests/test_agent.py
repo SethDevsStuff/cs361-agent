@@ -90,7 +90,11 @@ class CodingAgentTests(unittest.TestCase):
         )
 
         config = AgentConfig(workspace_root=self.workspace, mode=AgentMode.ACCEPT_EDITS)
-        agent = CodingAgent(config=config, client=fake_client)  # type: ignore[arg-type]
+        agent = CodingAgent(
+            config=config,
+            client=fake_client,  # type: ignore[arg-type]
+            confirm_fn=lambda *_: True,
+        )
 
         reply = agent.run_turn("Create hello.py")
         self.assertEqual(reply, "Created hello.py.")
@@ -100,7 +104,11 @@ class CodingAgentTests(unittest.TestCase):
     def test_mode_switching(self) -> None:
         fake_client = FakeLMStudioClient([])
         config = AgentConfig(workspace_root=self.workspace, mode=AgentMode.ACCEPT_EDITS)
-        agent = CodingAgent(config=config, client=fake_client)  # type: ignore[arg-type]
+        agent = CodingAgent(
+            config=config,
+            client=fake_client,  # type: ignore[arg-type]
+            confirm_fn=lambda *_: True,
+        )
 
         agent.set_mode(AgentMode.AUTO)
         self.assertEqual(agent.mode, AgentMode.AUTO)
@@ -109,7 +117,11 @@ class CodingAgentTests(unittest.TestCase):
     def test_model_listing_and_switching(self) -> None:
         fake_client = FakeLMStudioClient([], models=["qwen2.5-coder", "llama-3.2"])
         config = AgentConfig(workspace_root=self.workspace, mode=AgentMode.ACCEPT_EDITS)
-        agent = CodingAgent(config=config, client=fake_client)  # type: ignore[arg-type]
+        agent = CodingAgent(
+            config=config,
+            client=fake_client,  # type: ignore[arg-type]
+            confirm_fn=lambda *_: True,
+        )
 
         self.assertEqual(agent.ensure_model(), "qwen2.5-coder")
         self.assertIn("model: qwen2.5-coder | mode: accept-edits", _format_status_text(agent))

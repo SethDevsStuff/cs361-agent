@@ -29,11 +29,23 @@ ConfirmCallback = Callable[[str, dict[str, Any]], bool]
 
 def default_confirm(tool_name: str, args: dict[str, Any]) -> bool:
     """Interactive terminal prompt for approving a tool call."""
-    summary = json.dumps(args, ensure_ascii=False)
-    if len(summary) > 200:
-        summary = summary[:197] + "..."
+    if tool_name == "write_file":
+        path = args.get("path", "")
+        content = str(args.get("content", ""))
+        preview = content if len(content) <= 300 else content[:297] + "..."
+        print(f"\n[Accept write_file] {path}\n{preview}")
+    elif tool_name == "edit_file":
+        path = args.get("path", "")
+        old_text = str(args.get("old_text", ""))
+        new_text = str(args.get("new_text", ""))
+        print(f"\n[Accept edit_file] {path}\n- {old_text}\n+ {new_text}")
+    else:
+        summary = json.dumps(args, ensure_ascii=False)
+        if len(summary) > 200:
+            summary = summary[:197] + "..."
+        print(f"\n[Approve {tool_name}] {summary}")
     try:
-        answer = input(f"\n[Approve {tool_name}] {summary}\nProceed? [y/N]: ").strip().lower()
+        answer = input("Proceed? [y/N]: ").strip().lower()
     except EOFError:
         return False
     return answer in {"y", "yes"}
@@ -43,9 +55,7 @@ def is_auto_approved(category: ToolCategory, mode: AgentMode) -> bool:
     """Return True if a tool category is automatically approved in the given mode."""
     if mode == AgentMode.AUTO:
         return True
-    if mode == AgentMode.ACCEPT_EDITS:
-        return category in {ToolCategory.READ, ToolCategory.EDIT}
-    if mode == AgentMode.ASK:
+    if mode in {AgentMode.ACCEPT_EDITS, AgentMode.ASK}:
         return category == ToolCategory.READ
     return False
 
