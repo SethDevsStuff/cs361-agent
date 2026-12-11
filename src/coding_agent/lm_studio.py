@@ -12,6 +12,11 @@ class LMStudioError(RuntimeError):
     """Raised when communication with the local LM Studio server fails."""
 
 
+# =============================================================================
+# PART 2 OF 3: THE MODEL (LM Studio HTTP Client)
+# Communicates with the local LM Studio LLM server for model discovery and
+# chat completions.
+# =============================================================================
 class LMStudioClient:
     """HTTP client for LM Studio (/v1/models and /v1/chat/completions)."""
 

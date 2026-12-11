@@ -9,6 +9,10 @@ from coding_agent.config import AgentConfig, AgentMode
 from coding_agent.lm_studio import LMStudioClient
 from coding_agent.tools import TOOL_DEFINITIONS, ConfirmCallback, ToolRunner, default_confirm
 
+# =============================================================================
+# PART 1 OF 3: THE INSTRUCTIONS (System Prompt & Behavioral Guidelines)
+# Defines the agent's role, workspace boundaries, and how it should use tools.
+# =============================================================================
 SYSTEM_PROMPT = """You are a concise, careful local coding agent.
 You work strictly inside the workspace directory: {workspace_root}
 You must never attempt to read, write, or execute commands outside this directory or its subdirectories.
@@ -33,10 +37,14 @@ class CodingAgent:
         on_tool_call: Callable[[str, dict[str, Any], str], None] | None = None,
     ) -> None:
         self.config = config or AgentConfig()
+        # PART 2 OF 3: THE MODEL (LM Studio LLM Client)
+        # Handles reasoning, generating replies, and deciding which tools to call.
         self.client = client or LMStudioClient(
             base_url=self.config.base_url,
             timeout_seconds=self.config.timeout_seconds,
         )
+        # PART 3 OF 3: THE TOOLS (Ability to Interact with the System)
+        # Provides sandboxed file read/write/edit/delete and shell command execution.
         self.runner = ToolRunner(
             workspace_root=self.config.workspace_root,
             mode=self.config.mode,
@@ -44,6 +52,7 @@ class CodingAgent:
             confirm_fn=confirm_fn,
         )
         self.on_tool_call = on_tool_call
+        # Seed conversation history with PART 1 (THE INSTRUCTIONS).
         self.messages: list[dict[str, Any]] = [
             {
                 "role": "system",
@@ -94,6 +103,7 @@ class CodingAgent:
         model = self._get_model()
 
         for _ in range(self.config.max_turns):
+            # Ask THE MODEL for the next response (passes instructions, history, and tool schemas).
             response = self.client.chat_completions(
                 model=model,
                 messages=self.messages,
@@ -126,6 +136,7 @@ class CodingAgent:
                 except json.JSONDecodeError as exc:
                     result = f"Error: Could not parse tool arguments JSON: {exc}"
                 else:
+                    # Execute THE TOOLS requested by the model against the local workspace.
                     result = self.runner.execute(name, args)
                     if self.on_tool_call:
                         self.on_tool_call(name, args, result)

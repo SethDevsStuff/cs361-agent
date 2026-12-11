@@ -60,6 +60,11 @@ def is_auto_approved(category: ToolCategory, mode: AgentMode) -> bool:
     return False
 
 
+# =============================================================================
+# PART 3 OF 3: THE TOOLS (Ability to Interact with the System)
+# JSON schemas exposed to the model for reading/writing files and running
+# workspace-sandboxed shell commands.
+# =============================================================================
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
@@ -178,6 +183,7 @@ TOOL_CATEGORIES: dict[str, ToolCategory] = {
 }
 
 
+# PART 3 OF 3: THE TOOLS (System Execution & Approval Enforcement)
 @dataclass
 class ToolRunner:
     """Executes workspace-sandboxed tools with mode-based approval."""
